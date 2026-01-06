@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAF LWBS - Business Continuity System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom Styles for Medical/Military Context */
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        .saf-green { background-color: #2f4f4f; }
+        .saf-header { background-color: #1a202c; }
+        .active-nav { background-color: #3b82f6; color: white; }
+
+        /* Sticky Banner Logic */
+        .sticky-banner {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Chart Placeholder Animation */
+        .bar { transition: height 0.5s ease; }
+
+        /* Tooth Chart Simple CSS */
+        .tooth { fill: white; stroke: #333; stroke-width: 2; cursor: pointer; transition: fill 0.2s;}
+        .tooth:hover { fill: #e2e8f0; }
+        .tooth.treated { fill: #3b82f6; }
+        .tooth.decay { fill: #ef4444; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden text-sm">
+
+    <!-- ================= APP CONTAINER ================= -->
+    <div id="app" class="flex flex-col h-full w-full">
+        <!-- Content injected by JS -->
+    </div>
+
+    <!-- ================= JAVASCRIPT LOGIC ================= -->
+    <script>
+        // --- MOCK DATA ---
+        const MOCK_PATIENTS = [
+            { id: 1, nric: 'S9812345A', name: 'TAN AH GAO', rank: 'CPT', unit: '1 SIR', pes: 'A', gender: 'M', blood: 'O+', allergies: ['PENICILLIN', 'PEANUTS'], dob: '15/05/1998' },
+            { id: 2, nric: 'T0054321Z', name: 'LIM SI MIN', rank: 'LCP', unit: 'HQ 3 DIV', pes: 'B1', gender: 'F', blood: 'A+', allergies: ['NIL'], dob: '02/11/2000' }
+        ];
+
+        const MOCK_ENCOUNTERS = [
+            { date: '2025-10-12', type: 'MO Visit', provider: 'CPT (DR) LEE', diagnosis: 'Upper Respiratory Infection', status: 'Closed' },
+            { date: '2025-08-05', type: 'Dental', provider: 'MAJ (DR) SIM', diagnosis: 'Routine Scaling', status: 'Closed' },
+            { date: '2025-01-20', type: 'Specialist', provider: 'CGH A&E', diagnosis: 'Ankle Sprain (Right)', status: 'Closed' }
+        ];
+
+        const MOCK_NOTES = [
+            { date: '2025-10-12 09:30', title: 'Consultation Note', author: 'CPT (DR) LEE', text: 'Subjective: Patient complains of sore throat and runny nose for 2 days. No fever. \nObjective: Throat slightly inflamed. Lungs clear. \nPlan: Symptomatic relief. 2 days MC given.' },
+            { date: '2025-08-05 14:00', title: 'Dental Review', author: 'MAJ (DR) SIM', text: 'Routine dental scaling performed. Gingiva healthy. No cavities detected.' }
+        ];
+
+        const MOCK_MEDS = [
+            { drug: 'Paracetamol 500mg', dose: '2 tabs TDS', start: '2025-10-12', end: '2025-10-15', status: 'Expired' },
+            { drug: 'Chlorpheniramine 4mg', dose: '1 tab ON', start: '2025-10-12', end: '2025-10-15', status: 'Expired' },
+            { drug: 'Fastum Gel', dose: 'Apply TDS', start: '2025-01-20', end: '2025-02-20', status: 'Expired' }
+        ];
+
+        const MOCK_VITALS = [
+            { date: '2025-10-12', bp: '120/80', hr: 72, temp: 36.8 },
+            { date: '2025-08-05', bp: '118/78', hr: 70, temp: 36.5 },
+            { date: '2025-01-20', bp: '130/85', hr: 88, temp: 37.0 },
+            { date: '2024-11-15', bp: '122/82', hr: 75, temp: 36.6 }
+        ];
+
+        // --- APP STATE ---
+        let state = {
+            view: 'login', // login, search, dashboard
+            currentUser: null,
+            selectedPatient: null,
+            activeModule: 'overview' // overview, notes, meds, dental, vision, vitals, admin
+        };
+
+        // --- RENDER FUNCTIONS ---
+
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = '';
+
+            if (state.view === 'login') {
+                renderLogin(app);
+            } else if (state.view === 'search') {
+                renderMainLayout(app, renderSearchContent);
+            } else if (state.view === 'dashboard') {
+                renderMainLayout(app, renderDashboardContent);
+            }
+        }
+
+        function renderLogin(container) {
+            container.innerHTML = `
+                <div class="flex items-center justify-center h-full bg-slate-800">
+                    <div class="bg-white p-8 rounded shadow-lg w-96">
+                        <div class="text-center mb-6">
+                            <i class="fa-solid fa-file-medical-alt text-4xl text-red-600 mb-2"></i>
+                            <h1 class="text-2xl font-bold text-gray-800">LWBS</h1>
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-gray-700 text-xs font-bold mb-2">Username</label>
+                                <input type="text" value="admin" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" disabled>
+                            </div>
+                            <div>
+                                <label class="block text-gray-700 text-xs font-bold mb-2">Password</label>
+                                <input type="password" value="********" class="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline" disabled>
+                            </div>
+                            <button onclick="handleLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
+                                Login (Read-Only Mode)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMainLayout(container, contentRenderer) {
+            // Header
+            const header = document.createElement('div');
+            header.className = "saf-header text-white p-3 flex justify-between items-center shadow-md";
+            header.innerHTML = `
+                <div class="flex items-center space-x-3">
+                    <i class="fa-solid fa-shield-halved text-2xl"></i>
+                    <div>
+                        <div class="font-bold text-lg">LWBS</div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="text-right">
+                        <div class="text-sm font-semibold">MO CPT (DR) TAN</div>
+                        <div class="text-xs text-gray-400">Medical Officer</div>
+                    </div>
+                    <button onclick="handleLogout()" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-xs">
+                        <i class="fa-solid fa-sign-out-alt"></i> Logout
+                    </button>
+                </div>
+            `;
+            container.appendChild(header);
+
+            // Patient Banner (Only if patient selected)
+            if (state.selectedPatient) {
+                const pt = state.selectedPatient;
+                const banner = document.createElement('div');
+                banner.className = "sticky-banner bg-white border-b border-gray-300 p-3 flex justify-between items-center";
+
+                // Alert Logic
+                const allergyHtml = pt.allergies.includes('NIL')
+                    ? `<span class="text-green-600 font-bold">NIL</span>`
+                    : `<span class="text-red-600 font-bold bg-red-100 px-2 py-1 rounded animate-pulse">${pt.allergies.join(', ')}</span>`;
+
+                banner.innerHTML = `
+                    <div class="flex items-center space-x-6">
+                        <div class="flex flex-col">
+                            <span class="text-xs text-gray-500 uppercase">Patient Name</span>
+                            <span class="font-bold text-lg text-blue-800">${pt.rank} ${pt.name}</span>
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-gray-500 uppercase">NRIC</span>
+                            <span class="font-mono font-semibold">${pt.nric}</span>
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-gray-500 uppercase">Gender/Blood</span>
+                            <span class="font-semibold">${pt.gender} / ${pt.blood}</span>
+                        </div>
+                        <div class="flex flex-col">
+                            <span class="text-xs text-gray-500 uppercase">Unit/PES</span>
+                            <span class="font-semibold">${pt.unit} / <span class="bg-gray-200 px-1 rounded">${pt.pes}</span></span>
+                        </div>
+                    </div>
+                    <div class="flex items-center border-l pl-6 border-gray-300">
+                        <div class="mr-4 text-right">
+                            <div class="text-xs text-gray-500 uppercase font-bold">Allergies / Alerts</div>
+                            <div class="text-sm">${allergyHtml}</div>
+                        </div>
+                        <button onclick="state.view='search'; state.selectedPatient=null; render();" class="text-gray-500 hover:text-blue-600">
+                            <i class="fa-solid fa-times-circle text-xl"></i>
+                        </button>
+                    </div>
+                `;
+                container.appendChild(banner);
+            }
+
+            // Main Body (Sidebar + Content)
+            const body = document.createElement('div');
+            body.className = "flex flex-1 overflow-hidden";
+
+            // Render specific content
+            contentRenderer(body);
+
+            container.appendChild(body);
+        }
+
+        function renderSearchContent(container) {
+            container.innerHTML = `
+                <div class="w-full p-8 overflow-auto">
+                    <div class="max-w-4xl mx-auto bg-white rounded shadow p-6">
+                        <h2 class="text-xl font-bold mb-4 border-b pb-2">Patient Search</h2>
+
+                        <!-- Search Form -->
+                        <div class="grid grid-cols-4 gap-4 mb-6">
+                            <div class="col-span-1">
+                                <label class="block text-xs font-bold mb-1">Search Criteria</label>
+                                <select class="w-full border p-2 rounded bg-gray-50">
+                                    <option>Name</option>
+                                    <option>NRIC</option>
+                                    <option>Visit ID</option>
+                                </select>
+                            </div>
+                            <div class="col-span-2">
+                                <label class="block text-xs font-bold mb-1">Query</label>
+                                <input type="text" placeholder="Enter Name or NRIC..." class="w-full border p-2 rounded">
+                            </div>
+                            <div class="col-span-1 flex items-end">
+                                <button onclick="renderSearchResults()" class="w-full bg-blue-600 text-white p-2 rounded hover:bg-blue-700">
+                                    <i class="fa-solid fa-search"></i> Search
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Results Grid (Hidden initially, shown by JS) -->
+                        <div id="searchResults" class="hidden">
+                            <h3 class="font-bold text-gray-600 mb-2">Search Results (2 found)</h3>
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100 text-gray-600 text-xs uppercase">
+                                        <th class="p-3 border-b">Name</th>
+                                        <th class="p-3 border-b">NRIC</th>
+                                        <th class="p-3 border-b">Unit</th>
+                                        <th class="p-3 border-b">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${MOCK_PATIENTS.map(p => `
+                                        <tr class="hover:bg-blue-50 border-b">
+                                            <td class="p-3 font-semibold">${p.rank} ${p.name}</td>
+                                            <td class="p-3 font-mono text-xs">${p.nric}</td>
+                                            <td class="p-3 text-xs">${p.unit}</td>
+                                            <td class="p-3">
+                                                <button onclick="selectPatient(${p.id})" class="bg-white border border-blue-500 text-blue-600 px-3 py-1 rounded text-xs hover:bg-blue-600 hover:text-white transition">
+                                                    Select
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDashboardContent(container) {
+            // Sidebar Navigation
+            const sidebar = document.createElement('div');
+            sidebar.className = "w-64 bg-gray-800 text-gray-300 flex flex-col shadow-inner";
+
+            const navItems = [
+                { id: 'overview', label: 'Overview', icon: 'fa-chart-pie' },
+                { id: 'notes', label: 'Clinical Notes', icon: 'fa-file-medical' },
+                { id: 'meds', label: 'Medications', icon: 'fa-pills' },
+                { id: 'vitals', label: 'Vitals & Trends', icon: 'fa-heartbeat' }, // Complex
+                { id: 'dental', label: 'Dental Chart', icon: 'fa-tooth' }, // Complex
+                { id: 'vision', label: 'Vision', icon: 'fa-eye' },
+                { id: 'labs', label: 'Investigation Results', icon: 'fa-vial' },
+                { id: 'admin', label: 'Admin Info', icon: 'fa-user-shield' }
+            ];
+
+            sidebar.innerHTML = `
+                <div class="p-4 text-xs font-bold text-gray-500 uppercase tracking-wider">Clinical Modules</div>
+                <nav class="flex-1 space-y-1">
+                    ${navItems.map(item => `
+                        <button onclick="state.activeModule='${item.id}'; render();"
+                            class="w-full text-left px-4 py-3 flex items-center space-x-3 hover:bg-gray-700 transition ${state.activeModule === item.id ? 'bg-blue-600 text-white border-r-4 border-white' : ''}">
+                            <i class="fa-solid ${item.icon} w-5 text-center"></i>
+                            <span>${item.label}</span>
+                        </button>
+                    `).join('')}
+                </nav>
+                <div class="p-4 border-t border-gray-700 text-xs text-center text-gray-500">
+                    LWBS v1.0.0 <br> Read-Only Access
+                </div>
+            `;
+            container.appendChild(sidebar);
+
+            // Content Area
+            const main = document.createElement('div');
+            main.className = "flex-1 bg-gray-50 p-6 overflow-auto";
+
+            // Switch content based on active module
+            if (state.activeModule === 'overview') renderModuleOverview(main);
+            else if (state.activeModule === 'notes') renderModuleNotes(main);
+            else if (state.activeModule === 'meds') renderModuleMeds(main);
+            else if (state.activeModule === 'dental') renderModuleDental(main);
+            else if (state.activeModule === 'vitals') renderModuleVitals(main);
+            else main.innerHTML = `<div class="p-10 text-center text-gray-400"><i class="fa-solid fa-hammer text-4xl mb-4"></i><br>Module under construction</div>`;
+
+            container.appendChild(main);
+        }
+
+        // --- MODULE RENDERERS ---
+
+        function renderModuleOverview(target) {
+            target.innerHTML = `
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Patient Overview</h3>
+                <div class="grid grid-cols-2 gap-6">
+                    <!-- Recent Encounters Card -->
+                    <div class="bg-white p-4 rounded shadow border-t-4 border-blue-500">
+                        <h4 class="font-bold text-sm mb-3 text-gray-600"><i class="fa-solid fa-history mr-2"></i>Recent Encounters</h4>
+                        <table class="w-full text-xs">
+                            <thead class="bg-gray-50 text-gray-500"><tr><th class="p-2 text-left">Date</th><th class="p-2 text-left">Type</th><th class="p-2 text-left">Status</th></tr></thead>
+                            <tbody>
+                                ${MOCK_ENCOUNTERS.map(e => `
+                                    <tr class="border-b">
+                                        <td class="p-2">${e.date}</td>
+                                        <td class="p-2">${e.type}</td>
+                                        <td class="p-2"><span class="bg-gray-200 px-1 rounded text-gray-600">${e.status}</span></td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                    <!-- Active Problems -->
+                    <div class="bg-white p-4 rounded shadow border-t-4 border-red-500">
+                        <h4 class="font-bold text-sm mb-3 text-gray-600"><i class="fa-solid fa-notes-medical mr-2"></i>Active Problems/Diagnosis</h4>
+                         <ul class="list-disc list-inside text-sm text-gray-700 space-y-1">
+                            <li>Upper Respiratory Infection (Active)</li>
+                            <li>Ankle Sprain (Resolving)</li>
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderModuleNotes(target) {
+            target.innerHTML = `
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Clinical Notes History</h3>
+                <div class="space-y-4">
+                    ${MOCK_NOTES.map(note => `
+                        <div class="bg-white rounded shadow border border-gray-200 overflow-hidden">
+                            <div class="bg-gray-50 px-4 py-2 border-b flex justify-between items-center">
+                                <span class="font-bold text-blue-700 text-sm">${note.title}</span>
+                                <span class="text-xs text-gray-500">${note.date} | ${note.author}</span>
+                            </div>
+                            <div class="p-4 text-sm text-gray-700 whitespace-pre-line font-sans">${note.text}</div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        function renderModuleMeds(target) {
+            target.innerHTML = `
+                <h3 class="text-lg font-bold text-gray-700 mb-4">Medications</h3>
+                <div class="bg-white rounded shadow overflow-hidden">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-100 text-xs uppercase text-gray-600">
+                            <tr>
+                                <th class="p-3">Drug Name</th>
+                                <th class="p-3">Dosage</th>
+                                <th class="p-3">Start Date</th>
+                                <th class="p-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm">
+                            ${MOCK_MEDS.map(m => `
+                                <tr class="border-b hover:bg-gray-50">
+                                    <td class="p-3 font-semibold">${m.drug}</td>
+                                    <td class="p-3">${m.dose}</td>
+                                    <td class="p-3">${m.start}</td>
+                                    <td class="p-3"><span class="bg-gray-200 text-gray-600 px-2 py-1 rounded text-xs">${m.status}</span></td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function renderModuleDental(target) {
+            // A Mock SVG Odontogram for Visual Complexity demonstration
+            target.innerHTML = `
+                <h3 class="text-lg font-bold text-gray-700 mb-4 flex items-center">
+                    Dental Chart (Odontogram)
+                    <span class="ml-2 text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded border border-yellow-300">High Complexity Module</span>
+                </h3>
+                <div class="bg-white p-6 rounded shadow text-center">
+                    <div class="mb-4 text-xs flex justify-center space-x-4">
+                        <span class="flex items-center"><span class="w-3 h-3 bg-white border border-black mr-1"></span> Healthy</span>
+                        <span class="flex items-center"><span class="w-3 h-3 bg-blue-500 mr-1"></span> Treated/Filling</span>
+                        <span class="flex items-center"><span class="w-3 h-3 bg-red-500 mr-1"></span> Decay/Issue</span>
+                    </div>
+
+                    <!-- Simplified Visual Representation of Teeth (Upper/Lower Arch) -->
+                    <div class="relative w-full max-w-lg mx-auto h-40 border rounded bg-gray-50 flex items-center justify-center space-x-2">
+                        <!-- Upper Teeth Mockup -->
+                        ${[18,17,16,15,14,13,12,11,21,22,23,24,25,26,27,28].map(t => {
+                            let statusClass = t === 16 ? 'treated' : (t === 26 ? 'decay' : '');
+                            return `<div class="flex flex-col items-center">
+                                <svg width="20" height="30" class="tooth mb-1 ${statusClass}">
+                                    <path d="M2,5 Q10,0 18,5 L18,25 Q10,30 2,25 Z" />
+                                </svg>
+                                <span class="text-[10px] text-gray-500">${t}</span>
+                            </div>`;
+                        }).join('')}
+                    </div>
+                    <div class="mt-4 text-left text-sm">
+                        <h4 class="font-bold border-b pb-1 mb-2">Procedure History</h4>
+                        <ul class="text-xs space-y-1 text-gray-600">
+                            <li><strong>Tooth 16:</strong> Amalgam Filling (MO) - 2024</li>
+                            <li><strong>Tooth 26:</strong> Caries detected - Requires Filling</li>
+                        </ul>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderModuleVitals(target) {
+            // Mock Vitals Graph
+            target.innerHTML = `
+                <h3 class="text-lg font-bold text-gray-700 mb-4 flex items-center">
+                    Vitals Trends
+                    <span class="ml-2 text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded border border-yellow-300">High Complexity Module</span>
+                </h3>
+
+                <div class="grid grid-cols-2 gap-6">
+                    <!-- Graph Simulation -->
+                    <div class="bg-white p-6 rounded shadow col-span-2">
+                        <h4 class="text-sm font-bold text-gray-600 mb-4">Systolic Blood Pressure (Last 4 Visits)</h4>
+                        <div class="flex items-end space-x-8 h-40 border-l border-b border-gray-300 p-4">
+                            ${MOCK_VITALS.map(v => {
+                                const height = (parseInt(v.bp.split('/')[0]) - 100) * 3; // Mock scaling
+                                return `
+                                    <div class="flex flex-col items-center group">
+                                        <div class="relative w-8 bg-blue-500 bar rounded-t hover:bg-blue-600 cursor-pointer" style="height: ${height}px">
+                                            <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 bg-black text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition">
+                                                ${v.bp}
+                                            </div>
+                                        </div>
+                                        <span class="text-xs text-gray-500 mt-2 rotate-45 origin-left">${v.date}</span>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+
+                    <!-- Data Table -->
+                     <div class="bg-white p-4 rounded shadow col-span-2">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-gray-100 font-bold">
+                                <tr><th class="p-2">Date</th><th class="p-2">BP (mmHg)</th><th class="p-2">Pulse (bpm)</th><th class="p-2">Temp (°C)</th></tr>
+                            </thead>
+                            <tbody>
+                                ${MOCK_VITALS.map(v => `
+                                    <tr class="border-b">
+                                        <td class="p-2">${v.date}</td>
+                                        <td class="p-2 font-bold text-blue-800">${v.bp}</td>
+                                        <td class="p-2">${v.hr}</td>
+                                        <td class="p-2">${v.temp}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- ACTIONS ---
+
+        function handleLogin() {
+            state.view = 'search';
+            state.currentUser = { name: 'Admin User', role: 'admin' };
+            render();
+        }
+
+        function handleLogout() {
+            state.view = 'login';
+            state.currentUser = null;
+            state.selectedPatient = null;
+            render();
+        }
+
+        function renderSearchResults() {
+            const el = document.getElementById('searchResults');
+            el.classList.remove('hidden');
+        }
+
+        function selectPatient(id) {
+            state.selectedPatient = MOCK_PATIENTS.find(p => p.id === id);
+            state.view = 'dashboard';
+            state.activeModule = 'overview'; // Reset to overview
+            render();
+        }
+
+        // --- INIT ---
+        render();
+
+    </script>
+</body>
+</html>
